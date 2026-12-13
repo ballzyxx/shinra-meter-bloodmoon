@@ -1,0 +1,45 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <AssemblyTitle>Tera.Data</AssemblyTitle>
+    <Product>Tera.Data</Product>
+    <Copyright>Copyright ©  2015</Copyright>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <TargetFrameworks>net8-windows;net7-windows;net5-windows;net6-windows;net471</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup Condition="$(TargetFramework.StartsWith('net5')) or $(TargetFramework.StartsWith('net6')) or $(TargetFramework.StartsWith('net7')) or $(TargetFramework.StartsWith('net8'))">
+    <!-- Prebuilt tlbimp output of the Windows SAPI 5.4 type library (same file the release ships),
+         so the project builds with the .NET SDK alone (COMReference needs Visual Studio + .NET Framework SDK). -->
+    <Reference Include="Interop.SpeechLib">
+      <HintPath>..\lib\Interop.SpeechLib.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">
+    <Reference Include="System.Speech" />
+  </ItemGroup>
+  <PropertyGroup>
+    <ResolveComReferenceSilent>True</ResolveComReferenceSilent>
+    <LangVersion>12</LangVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugType>embedded</DebugType>
+    <DebugSymbols>true</DebugSymbols>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="log4net" Version="2.0.8" />
+    <PackageReference Include="NAudio" Version="1.10.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageReference Include="System.Management" Version="6.0.0" />
+    <PackageReference Include="System.Net.Http" Version="4.3.4" />
+    <PackageReference Include="System.Net.NameResolution" Version="4.3.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DamageMeter.AutoUpdate\DamageMeter.AutoUpdate.csproj" />
+    <ProjectReference Include="..\Lang\Lang.csproj" />
+    <ProjectReference Include="..\TeraCommon\Tera.Core.csproj" />
+  </ItemGroup>
+</Project>
