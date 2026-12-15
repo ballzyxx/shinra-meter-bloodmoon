@@ -84,8 +84,9 @@ namespace DamageMeter
                 tbs.ReleaseVersionUpdated += rv =>
                 {
                     var protocolVersion = tbs.ProtocolVersion;
+                    var protocolMap = tbs.ProtocolMap;
                     var clientRegion = tbs.ClientRegion;
-                    RunOnPacketThread(() => OnReleaseVersionUpdated(rv, protocolVersion, clientRegion));
+                    RunOnPacketThread(() => OnReleaseVersionUpdated(rv, protocolVersion, protocolMap, clientRegion));
                 };
             }
 
@@ -115,7 +116,7 @@ namespace DamageMeter
             Sniffer.Packets.Enqueue(new PacketThreadAction(action));
         }
 
-        private void OnReleaseVersionUpdated(int rv, uint protocolVersion, string clientRegion)
+        private void OnReleaseVersionUpdated(int rv, uint protocolVersion, OpCodeNamer protocolMap, string clientRegion)
         {
             // C_LOGIN_ARBITER (sent once, at server login) sets the data language. A meter started after it never
             // gets it, and the next S_LOGIN then loads data files for language "INT" that do not exist.
@@ -129,10 +130,19 @@ namespace DamageMeter
             // Toolbox replays C_CHECK_VERSION only to a meter that connects before a character is selected.
             // Build the opcode map from the protocol version Toolbox reports, so a meter started or reconnected
             // mid-session understands packets right away (C_CHECK_VERSION, when it comes, rebuilds the same map).
+            // A reconnect with the same protocol keeps the map it has.
             if (protocolVersion != 0)
             {
-                var factory = CreateMessageFactory(protocolVersion);
-                if (factory != null) MessageFactory = factory;
+                if (protocolVersion != MessageFactory.Version)
+                {
+                    var factory = CreateMessageFactory(protocolVersion);
+                    if (factory != null) MessageFactory = factory;
+                }
+            }
+            else if (protocolMap != null && MessageFactory.Version == 0)
+            {
+                // no map file of this protocol: use Toolbox's own opcode map
+                MessageFactory = new MessageFactory(protocolMap, Server?.Region ?? "EU", 0);
             }
             MessageFactory.ReleaseVersion = rv;
             MessageFactory.ReloadSysMsg();
@@ -242,10 +252,18 @@ namespace DamageMeter
         public event ConnectedHandler Connected;
         public event UpdateUiHandler TickUpdated;
 
+        /// <summary>
+        /// The factory to use until the next connection's opcode map is known. In Toolbox mode the current map is kept:
+        /// a reconnect to the same game connection gets no new C_CHECK_VERSION (Toolbox replays it only before a
+        /// character is selected), and OnReleaseVersionUpdated or C_CHECK_VERSION replace it when the protocol changes.
+        /// </summary>
+        private MessageFactory FactoryBetweenConnections() =>
+            Sniffer is ToolboxSniffer && MessageFactory.Version != 0 ? MessageFactory : new MessageFactory();
+
         protected virtual void HandleEndConnection()
         {
             NeedInit = true;
-            MessageFactory = new MessageFactory();
+            MessageFactory = FactoryBetweenConnections();
             NotifyProcessor.Instance.S_LOAD_TOPO(null);
             RichPresence.Instance.HandleEndConnection();
             Connected?.Invoke(LP.SystemTray_No_server);
@@ -256,7 +274,7 @@ namespace DamageMeter
         {
             Server = server;
             NeedInit = true;
-            MessageFactory = new MessageFactory();
+            MessageFactory = FactoryBetweenConnections();
             RichPresence.Instance.HandleConnected(server);
             Connected?.Invoke(server.Name);
         }

@@ -30,7 +30,8 @@ function writeIfChanged(rel, content, originalFile) {
 	const orig = fs.existsSync(originalFile) ? fs.readFileSync(originalFile) : null;
 	const buf = Buffer.from(content, 'utf8');
 	if (orig && orig.equals(buf)) {
-		if (fs.existsSync(out)) console.warn('  note: ' + rel + ' is now identical to the original; the old copy in OUT_DIR can be removed by hand.');
+		// (OUT_DIR is SHINRA_DATA by default: then out is the original itself and there is no copy to remove)
+		if (fs.existsSync(out) && path.resolve(out) !== path.resolve(originalFile)) console.warn('  note: ' + rel + ' is now identical to the original; the old copy in OUT_DIR can be removed by hand.');
 		return false;
 	}
 	fs.mkdirSync(path.dirname(out), { recursive: true });

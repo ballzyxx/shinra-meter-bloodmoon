@@ -3,13 +3,14 @@
   and runs its data loaders on a data folder, to prove the files parse exactly as the meter parses them.
 
   Usage:
-    pwsh -NoProfile -File validate-dll.ps1 -DataDir <copy of resources\data with the new files> [-OrigDataDir <original resources\data>]
+    pwsh -NoProfile -File validate-dll.ps1 [-DataDir <resources\data to check>] [-OrigDataDir <original resources\data>] [-ShinraDir <folder with Tera.Core.dll>]
+  -ShinraDir defaults to this repo (the mod folder) and -DataDir to its resources\data.
 
   Prints counts for every loader plus spot checks (JSON). Exit code 1 if a loader throws.
 #>
 param(
-  [string]$ShinraDir = 'C:\Games\TeraToolbox Private\mods\shinra-meter',
-  [Parameter(Mandatory = $true)][string]$DataDir,
+  [string]$ShinraDir = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..')),
+  [string]$DataDir = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\resources\data')),
   [string]$OrigDataDir = '',
   [string]$Lang = 'EU-EN'
 )

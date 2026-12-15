@@ -14,6 +14,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Tera;
@@ -116,10 +117,17 @@ namespace DamageMeter.Sniffing
         public event Action<int> ReleaseVersionUpdated;
 
         /// <summary>
-        /// Client protocol version reported by Toolbox for the current connection (0 = unknown).
+        /// Client protocol version of the current connection: reported by Toolbox, or else the version of the meter's
+        /// opcode map file that matches Toolbox's opcode map (0 = unknown).
         /// Set before <see cref="ReleaseVersionUpdated"/> is raised.
         /// </summary>
         public uint ProtocolVersion { get; private set; }
+
+        /// <summary>
+        /// Toolbox's opcode map of the current connection when none of the meter's map files matches it (else null).
+        /// Set before <see cref="ReleaseVersionUpdated"/> is raised.
+        /// </summary>
+        public OpCodeNamer ProtocolMap { get; private set; }
 
         /// <summary>
         /// Client region reported by Toolbox for the current connection ("EU", "RU", ...; empty = unknown).
@@ -269,8 +277,13 @@ namespace DamageMeter.Sniffing
                     // lets the meter load its opcode map without C_CHECK_VERSION, which Toolbox only replays
                     // to a meter that connects before a character is selected
                     var pv = await ControlConnection.GetProtocolVersion();
+                    OpCodeNamer protocolMap = null;
+                    // external-interface's getProtocolVersion returns nothing (it reads a property Toolbox's network mod
+                    // does not have): ask for Toolbox's opcode map instead (dumpMapSync) and find which map file it is
+                    if (pv == 0) (pv, protocolMap) = await ProtocolOfToolboxMap(ControlConnection, Path.Combine(BasicTeraData.Instance.ResourceDirectory, "data/opcodes/"));
                     if (pv != 0) await EnsureOpcodeMap(pv);
                     ProtocolVersion = pv;
+                    ProtocolMap = protocolMap;
                     ClientRegion = await ControlConnection.GetLanguage();
                     await ControlConnection.AddHooks(MessageFactory.OpcodesList);
                     OnNewConnection(BasicTeraData.Instance.Servers.GetServer(resp));
@@ -315,6 +328,51 @@ namespace DamageMeter.Sniffing
             var map = Path.Combine(directory, $"protocol.{version}.map");
             if (File.Exists(map) || File.Exists(Path.Combine(directory, $"{version}.txt"))) return;
             await ControlConnection.DumpMap(map, "protocol");
+        }
+
+        /// <summary>
+        /// Asks Toolbox for the opcode map of the current connection and looks for the meter's map file in
+        /// <paramref name="directory"/> that agrees with it. Returns that file's protocol version, or 0 and Toolbox's
+        /// map when no file agrees, or 0 and null when Toolbox gives no usable map.
+        /// </summary>
+        internal static async Task<(uint version, OpCodeNamer map)> ProtocolOfToolboxMap(ToolboxControlInterface control, string directory)
+        {
+            var file = Path.Combine(Path.GetTempPath(), $"ShinraMeter-toolbox-protocol-{Process.GetCurrentProcess().Id}.map");
+            try
+            {
+                if (!await control.DumpMap(file, "protocol") || !File.Exists(file)) return (0, null);
+                var toolbox = new OpCodeNamer(file);
+                if (toolbox.GetCode("S_LOGIN") == 0) return (0, null); // empty map
+                // Only the opcodes the meter reads count. A map file that gives none of them another code than Toolbox
+                // is the same protocol (it may lack a few that Toolbox knows: the meter then reads them as it always
+                // did with that file); if several do, the one that knows the most of them wins.
+                var names = MessageFactory.OpcodesList.Concat(new[] { "C_CHECK_VERSION", "C_LOGIN_ARBITER" }).ToList();
+                uint best = 0;
+                var bestScore = 0;
+                foreach (var path in Directory.EnumerateFiles(directory).OrderBy(x => x))
+                {
+                    var m = Regex.Match(Path.GetFileName(path), @"^(?:protocol\.(\d+)\.map|(\d+)\.txt)$");
+                    if (!m.Success || !uint.TryParse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, out var version)) continue;
+                    var mine = new OpCodeNamer(path);
+                    var codes = names.Select(n => (mine: mine.GetCode(n), toolbox: toolbox.GetCode(n))).ToList();
+                    if (codes.Any(c => c.mine != 0 && c.toolbox != 0 && c.mine != c.toolbox)) continue;
+                    var score = codes.Count(c => c.mine != 0 && c.mine == c.toolbox);
+                    if (mine.GetCode("S_LOGIN") == 0 || score <= bestScore) continue;
+                    best = version;
+                    bestScore = score;
+                }
+                return best != 0 ? (best, null) : (0, toolbox);
+            }
+            catch (Exception e)
+            {
+                BasicTeraData.LogError("Toolbox opcode map: " + e.Message, true, true);
+                return (0, null);
+            }
+            finally
+            {
+                try { File.Delete(file); }
+                catch { /* not written */ }
+            }
         }
 
         /// <summary>

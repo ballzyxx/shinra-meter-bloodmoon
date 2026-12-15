@@ -111,6 +111,10 @@ namespace Tera.Game
 
         private readonly OpCodeNamer _opCodeNamer;
         private readonly OpCodeNamer _sysMsgNamer;
+        // The opcode map is static, so it outlives the factory that built it: rebuild it only with the namer it was
+        // built from. The empty factory used between connections (new MessageFactory()) knows no opcodes; rebuilding
+        // with it turned every packet into an unknown one until the next C_CHECK_VERSION.
+        private static OpCodeNamer _mapNamer;
         public string Region;
         public uint Version;
         public int ReleaseVersion = 9901;
@@ -119,10 +123,11 @@ namespace Tera.Game
             set
             {
                 _chatEnabled = value;
-                if (OpcodeNameToType.Count==1) return;
+                var namer = _mapNamer;
+                if (OpcodeNameToType.Count==1 || namer == null) return;
                 OpcodeNameToType.Clear();
-                CoreServices.ToList().ForEach(x => OpcodeNameToType[_opCodeNamer.GetCode(x.Key)] = x.Value);
-                if (_chatEnabled) ChatServices.ToList().ForEach(x => OpcodeNameToType[_opCodeNamer.GetCode(x.Key)] = x.Value);
+                CoreServices.ToList().ForEach(x => OpcodeNameToType[namer.GetCode(x.Key)] = x.Value);
+                if (_chatEnabled) ChatServices.ToList().ForEach(x => OpcodeNameToType[namer.GetCode(x.Key)] = x.Value);
                 OpcodeNameToType[0] = UnknownMessageDelegate;
             }
         }
@@ -137,6 +142,7 @@ namespace Tera.Game
             CoreServices.ToList().ForEach(x=>OpcodeNameToType[_opCodeNamer.GetCode(x.Key)]=x.Value);
             if (chatEnabled) ChatServices.ToList().ForEach(x => OpcodeNameToType[_opCodeNamer.GetCode(x.Key)] = x.Value);
             OpcodeNameToType[0] = UnknownMessageDelegate;
+            _mapNamer = opCodeNamer;
             Version = version;
             Region = region;
             _chatEnabled = chatEnabled;

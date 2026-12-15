@@ -276,13 +276,21 @@ const summary = {};
 		const name = clean(s);
 		const r = byId.get(String(id));
 		if (r) { if (name && norm(r[1]) !== norm(name)) { ch.name.push([id, r[1], name]); r[1] = name; } } // whitespace-only differences are left alone
-		else if (name) { const nr = [String(id), name]; byId.set(String(id), nr); ch.added.push([id, name]); }
+		else if (name) { const nr = [String(id), name]; byId.set(String(id), nr); ch.added.push([id, name, 'client region text']); }
 		else ch.skippedEmpty.push([id]);
+	}
+	// a client world-map section whose nameId has no region text (only 3152001, Draakon Arena (Solo)) gets the
+	// client's name of the section's own zone, so the meter does not show an empty place name there
+	for (const W of dc.worldMap) for (const G of W.guards) for (const S of G.sections) {
+		const nameId = String(S.attrs.nameId || 0);
+		if (nameId === '0' || byId.has(nameId) || clean(dc.regionNames[nameId])) continue;
+		const name = clean(dc.regionNames[S.attrs.id]) || clean(dc.zoneNames[S.attrs.id]);
+		if (name) { byId.set(nameId, [nameId, name]); ch.added.push([nameId, name, `name of zone ${S.attrs.id}`]); }
 	}
 	const out = [...byId.values()].sort((a, b) => Number(a[0]) - Number(b[0])).map(r => r.join('\t'));
 	const changed = writeIfChanged(rel, joinText(out, style), orig);
 	writeChanges('regions_name.tsv', ['nameId', 'old', 'new'], ch.name);
-	writeChanges('regions_added.tsv', ['nameId', 'name'], ch.added);
+	writeChanges('regions_added.tsv', ['nameId', 'name', 'source'], ch.added);
 	summary.regions = { changed, before, after: out.length, names: ch.name.length, added: ch.added.length, skippedEmptyClientName: ch.skippedEmpty.map(r => r[0]) };
 }
 {

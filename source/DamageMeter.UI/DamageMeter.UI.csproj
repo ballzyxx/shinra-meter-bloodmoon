@@ -30,6 +30,8 @@
 		<TargetFrameworks>net8-windows;net7-windows;net6-windows;net5-windows</TargetFrameworks>
 		<ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
 		<RuntimeIdentifier>win-x64</RuntimeIdentifier>
+		<!-- run on a newer .NET Desktop Runtime (8, 10, ...) when .NET 7 is not installed -->
+		<RollForward>Major</RollForward>
 		<EnableSourceControlManagerQueries>true</EnableSourceControlManagerQueries>
 	</PropertyGroup>
 	<PropertyGroup Condition="$(TargetFramework.StartsWith('net6'))">
